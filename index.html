@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bracket Expansion & Factorising Practice</title>
+  <script type="text/javascript"
+    src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.7/MathJax.js?config=TeX-MML-AM_CHTML"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 40px auto;
+      max-width: 720px;
+      padding: 20px;
+      background-color: #f9fafb;
+      color: #333;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 24px;
+      color: #2c3e50;
+    }
+    .modes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 20px;
+      background: #fff;
+      padding: 15px 20px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    label {
+      font-weight: 600;
+      cursor: pointer;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      margin-top: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-sizing: border-box;
+      font-size: 1rem;
+    }
+    button {
+      background-color: #4CAF50;
+      color: white;
+      padding: 10px 18px;
+      margin: 12px 5px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: background-color 0.3s ease;
+    }
+    button:hover {
+      background-color: #45a049;
+    }
+    .feedback {
+      font-weight: bold;
+      margin-top: 20px;
+      font-size: 1.15em;
+      text-align: center;
+      line-height: 1.6;
+    }
+    .question {
+      font-size: 1.4em;
+      text-align: center;
+      margin: 24px 0;
+      min-height: 40px;
+    }
+  </style>
+</head>
+<body>
+  <h1 id="pageTitle">Expand &amp; Factorise Brackets</h1>
+
+  <div class="modes">
+    <label><input type="radio" name="mode" value="single" checked> Expand one bracket</label>
+    <label><input type="radio" name="mode" value="double"> Expand two brackets &amp; simplify</label>
+    <label><input type="radio" name="mode" value="factorSingle"> Factorise into a single bracket</label>
+    <label><input type="radio" name="mode" value="factorDouble"> Factorise into double brackets</label>
+  </div>
+
+  <div class="question" id="question"></div>
+  <input type="text" id="userAnswer" placeholder="Type your answer here">
+  <div style="text-align:center">
+    <button onclick="generateQuestion()">Generate Question</button>
+    <button onclick="checkAnswer()">Check Answer</button>
+    <button id="giveUpBtn" onclick="showSolution()" style="display: none;">Give Up</button>
+  </div>
+  <div class="feedback" id="feedback"></div>
+
+  <script>
+    window.addEventListener("load", () => {
+      if (typeof MathJax !== "undefined") {
+        generateQuestion();
+      } else {
+        console.error("MathJax failed to load.");
+      }
+      document.querySelectorAll('input[name="mode"]').forEach(radio => {
+        radio.addEventListener("change", generateQuestion);
+      });
+    });
+
+    let currentExpression = "";
+    let correctAnswer = "";
+    let steps = "";
+    let currentFactorData = null; // Stores structured data for reliable factor checking
+
+    function getRandomInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function gcd(a, b) {
+      a = Math.abs(a);
+      b = Math.abs(b);
+      while (b) {
+        [a, b] = [b, a % b];
+      }
+      return a;
+    }
+
+    function formatTermsForDisplay(terms) {
+      return terms.map((term, index) => {
+        if (index === 0) return term;
+        return term.startsWith('-') ? ` - ${term.slice(1)}` : ` + ${term}`;
+      }).join('');
+    }
+
+    function negateExpression(expr) {
+      const terms = expr.match(/[+-]?[^+-]+/g) || [];
+      return terms.map(term => {
+        if (term.startsWith('+')) return '-' + term.slice(1);
+        if (term.startsWith('-')) return '+' + term.slice(1);
+        return '-' + term;
+      }).join('');
+    }
+
+    function getTerm(variable, usedPowers) {
+      const types = ["const", "linear", "quadratic"];
+      const availableTypes = types.filter(type => !usedPowers.includes(type));
+      const type = availableTypes.length > 0 ?
+                  availableTypes[Math.floor(Math.random() * availableTypes.length)] :
+                  "const";
+      usedPowers.push(type);
+
+      let coeff = getRandomInt(-5, 5);
+      if (coeff === 0) coeff = 1;
+
+      if (type === "const") return `${coeff}`;
+      if (type === "linear") return coeff === 1 ? `${variable}` : (coeff === -1 ? `-${variable}` : `${coeff}${variable}`);
+      return coeff === 1 ? `${variable}^2` : (coeff === -1 ? `-${variable}^2` : `${coeff}${variable}^2`);
+    }
+
+    function getOuterCoefficient(variable) {
+      const types = ["number", "linear", "quadratic"];
+      const type = types[Math.floor(Math.random() * types.length)];
+      let coeff = getRandomInt(2, 5);
+
+      if (type === "number") return coeff;
+      if (type === "linear") return `${variable}`;
+      return `${variable}^2`;
+    }
+
+    function expandSingle(a, terms, variable) {
+      let expression = `${a}(${formatTermsForDisplay(terms)})`;
+      let expanded = [];
+
+      if (isNaN(a)) {
+        for (let term of terms) {
+          expanded.push(multiplyTerms(a, term));
+        }
+      } else {
+        for (let term of terms) {
+          expanded.push(expandTerm(a, term));
+        }
+      }
+
+      return {
+        expression,
+        expanded: simplifyExpression(expanded.join(' + ')),
+        steps: generateSteps(a, terms, variable)
+      };
+    }
+
+    function multiplyTerms(a, b) {
+      if (b.match(/^-?\d+$/)) {
+        const coeff = parseInt(b);
+        if (coeff === 1) return `${a}`;
+        if (coeff === -1) return `-${a}`;
+        return `${coeff}${a}`;
+      }
+
+      const match = b.match(/^(-?)(\d*)([a-z]?(?:\^\d)?)$/);
+      const sign = match[1] || "";
+      let coeffStr = match[2] || "";
+      let coeffB = parseInt(sign + (coeffStr || "1"));
+      let varB = match[3] || "";
+
+      const matchA = a.match(/^([a-z])(?:\^(\d))?$/);
+      if (!matchA) return `${a} × ${b}`;
+
+      let varA = matchA[1];
+      let powerA = matchA[2] ? parseInt(matchA[2]) : 1;
+
+      let varPartB = varB.match(/^([a-z])(?:\^(\d))?$/);
+      let varNameB = varPartB ? varPartB[1] : "";
+      let powerB = varPartB && varPartB[2] ? parseInt(varPartB[2]) : (varNameB ? 1 : 0);
+
+      if (varNameB === varA) {
+        let totalPower = powerA + powerB;
+        let varPart = totalPower === 1 ? varA : `${varA}^${totalPower}`;
+        let coeffText = coeffB === 1 ? "" : (coeffB === -1 ? "-" : `${coeffB}`);
+        return `${coeffText}${varPart}`;
+      } else if (varNameB) {
+        let varPartA = powerA === 1 ? varA : `${varA}^${powerA}`;
+        let varPartB = powerB === 1 ? varNameB : `${varNameB}^${powerB}`;
+        let coeffText = coeffB === 1 ? "" : (coeffB === -1 ? "-" : `${coeffB}`);
+        return `${coeffText}${varPartA}${varPartB}`;
+      } else {
+        let varPart = powerA === 1 ? varA : `${varA}^${powerA}`;
+        return `${coeffB}${varPart}`;
+      }
+    }
+
+    function expandTerm(a, term) {
+      const match = term.match(/^(-?\d*)([a-z]?(?:\^\d)?)$/);
+      let coeff = match[1] ? (match[1] === '-' ? -1 : parseInt(match[1])) : (match[2] ? 1 : 0);
+      let rest = match[2] || "";
+      let result = a * coeff;
+      if (result === 1 && rest) return rest;
+      if (result === -1 && rest) return `-${rest}`;
+      return `${result}${rest}`;
+    }
+
+    function simplifyExpression(expr) {
+      return expr.replace(/\s+/g, '')
+                 .replace(/\+\-/g, '-')
+                 .replace(/\-\-/g, '+')
+                 .replace(/\+\+/g, '+')
+                 .replace(/\-\+/g, '-')
+                 .replace(/\+$/, '')
+                 .replace(/^\+/, '');
+    }
+
+    function combineAndSimplify(expr) {
+      let simplified = simplifyExpression(expr);
+      const terms = simplified.match(/[+-]?[^+-]+/g) || [];
+      if (!terms.length) return simplified;
+
+      const groups = {};
+      terms.forEach(term => {
+        const match = term.match(/([+-]?)(\d*)([a-z]\^?\d*|$)/);
+        if (!match) return;
+
+        const sign = match[1] || "+";
+        const coefficient = match[2] || "1";
+        const variable = match[3] || "";
+
+        let value = parseInt((sign === "-" ? "-" : "") + coefficient);
+        if (!groups[variable]) groups[variable] = 0;
+        groups[variable] += value;
+      });
+
+      let result = "";
+      Object.keys(groups).sort().forEach(variable => {
+        const coefficient = groups[variable];
+        if (coefficient === 0) return;
+
+        if (coefficient > 0) {
+          if (result) result += "+";
+          result += (coefficient === 1 && variable) ? variable : (coefficient + variable);
+        } else {
+          result += (coefficient === -1 && variable) ? ("-" + variable) : (coefficient + variable);
+        }
+      });
+
+      return result || "0";
+    }
+
+    function generateSteps(a, terms, variable) {
+      let original = `${a}(${formatTermsForDisplay(terms)})`;
+      let distributed = [];
+
+      if (isNaN(a)) {
+        for (let term of terms) distributed.push(multiplyTerms(a, term));
+      } else {
+        for (let term of terms) distributed.push(expandTerm(a, term));
+      }
+
+      const expanded = simplifyExpression(distributed.join(' + '));
+      return `Step: Distribute \\(${a}\\) to each term:<br>\\(${original} = ${expanded}\\)`;
+    }
+
+    function formatSignedConst(n) {
+      return n < 0 ? ` - ${Math.abs(n)}` : ` + ${n}`;
+    }
+
+    function formatQuadratic(v, b, c) {
+      let s = `${v}^2`;
+      if (b === 1) s += ` + ${v}`;
+      else if (b === -1) s += ` - ${v}`;
+      else if (b > 0) s += ` + ${b}${v}`;
+      else if (b < 0) s += ` - ${Math.abs(b)}${v}`;
+
+      if (c > 0) s += ` + ${c}`;
+      else if (c < 0) s += ` - ${Math.abs(c)}`;
+      return s;
+    }
+
+    function generateQuestion() {
+      document.getElementById("giveUpBtn").style.display = "none";
+      document.getElementById("feedback").innerHTML = "";
+      document.getElementById("userAnswer").value = "";
+      currentFactorData = null;
+
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      const inputEl = document.getElementById("userAnswer");
+      const variables = "abcdefghijklmnopqrstuvwxyz".split("");
+      const useTwoVars = Math.random() < 0.25;
+      const [v1, v2] = shuffle(variables).slice(0, useTwoVars ? 2 : 1);
+
+      if (mode === "single") {
+        inputEl.placeholder = "Type your expanded expression here (e.g. 3x+6)";
+        const a = getOuterCoefficient(v1);
+        const numTerms = Math.random() < 0.8 ? 2 : 3;
+        const usedPowers = [];
+        const terms = Array.from({ length: numTerms }, () => getTerm(v1, usedPowers));
+
+        const { expression, expanded, steps: stepText } = expandSingle(a, terms, v1);
+        currentExpression = expression;
+        correctAnswer = expanded;
+        steps = stepText;
+        document.getElementById("question").innerHTML = `Expand: \\( ${expression} \\)`;
+
+      } else if (mode === "double") {
+        inputEl.placeholder = "Type your expanded and simplified expression here";
+        const a1 = getOuterCoefficient(v1);
+        const a2 = getOuterCoefficient(useTwoVars ? v2 : v1);
+        const numTerms1 = Math.random() < 0.8 ? 2 : 3;
+        const numTerms2 = Math.random() < 0.8 ? 2 : 3;
+
+        const usedPowers1 = [];
+        const usedPowers2 = [];
+        const t1 = Array.from({ length: numTerms1 }, () => getTerm(v1, usedPowers1));
+        const t2 = Array.from({ length: numTerms2 }, () => getTerm(useTwoVars ? v2 : v1, usedPowers2));
+
+        const first = expandSingle(a1, t1, v1);
+        const second = expandSingle(a2, t2, useTwoVars ? v2 : v1);
+        const useSubtraction = Math.random() < 0.5;
+
+        if (useSubtraction) {
+          currentExpression = `${a1}(${formatTermsForDisplay(t1)}) - ${a2}(${formatTermsForDisplay(t2)})`;
+          const negatedSecond = negateExpression(second.expanded);
+          correctAnswer = combineAndSimplify(`${first.expanded} + ${negatedSecond}`);
+        } else {
+          currentExpression = `${a1}(${formatTermsForDisplay(t1)}) + ${a2}(${formatTermsForDisplay(t2)})`;
+          correctAnswer = combineAndSimplify(`${first.expanded} + ${second.expanded}`);
+        }
+
+        steps = `Step 1: Expand first bracket:<br>${first.steps}<br><br>` +
+                `Step 2: Expand second bracket:<br>${second.steps}<br><br>` +
+                `Step 3: ${useSubtraction ? 'Subtract' : 'Add'} the expansions:<br>` +
+                `\\(${first.expanded} ${useSubtraction ? '-' : '+'} (${second.expanded}) = ${correctAnswer}\\)`;
+
+        document.getElementById("question").innerHTML = `Expand and simplify: \\( ${currentExpression} \\)`;
+
+      } else if (mode === "factorSingle") {
+        inputEl.placeholder = "Type your factorised expression here (e.g. 3(x+2))";
+        // Pick outer factor components
+        const outerNum = getRandomInt(2, 5);
+        const outerPower = Math.random() < 0.5 ? 0 : (Math.random() < 0.8 ? 1 : 2);
+        const numTerms = Math.random() < 0.8 ? 2 : 3;
+
+        // Pick distinct powers for the inner bracket (0, 1, or 2)
+        const powerPool = shuffle([0, 1, 2]).slice(0, numTerms).sort((a, b) => b - a);
+
+        // Ensure inner coefficients are coprime (gcd = 1) so outerNum is the true HCF
+        let innerCoeffs = [];
+        do {
+          innerCoeffs = powerPool.map(() => {
+            let c = getRandomInt(-5, 5);
+            return c === 0 ? 1 : c;
+          });
+          // Keep the first term positive for cleaner expressions
+          if (innerCoeffs[0] < 0) innerCoeffs[0] = Math.abs(innerCoeffs[0]);
+        } while (innerCoeffs.reduce((acc, val) => gcd(acc, val)) !== 1);
+
+        // Build outer HCF string
+        let outerStr = "";
+        if (outerNum > 1 && outerPower === 0) outerStr = `${outerNum}`;
+        else if (outerPower === 1) outerStr = `${outerNum === 1 ? '' : outerNum}${v1}`;
+        else outerStr = `${outerNum === 1 ? '' : outerNum}${v1}^${outerPower}`;
+
+        // Ensure at least one term is constant if outerPower > 0 so HCF power is exact
+        if (outerPower > 0 && !powerPool.includes(0)) {
+          powerPool[powerPool.length - 1] = 0;
+        }
+
+        const formatSingleTerm = (coeff, power) => {
+          if (power === 0) return `${coeff}`;
+          const varPart = power === 1 ? v1 : `${v1}^${power}`;
+          if (coeff === 1) return varPart;
+          if (coeff === -1) return `-${varPart}`;
+          return `${coeff}${varPart}`;
+        };
+
+        const innerTerms = powerPool.map((p, i) => formatSingleTerm(innerCoeffs[i], p));
+        const expandedTerms = powerPool.map((p, i) => formatSingleTerm(outerNum * innerCoeffs[i], p + outerPower));
+
+        const displayInner = formatTermsForDisplay(innerTerms);
+        const displayExpanded = formatTermsForDisplay(expandedTerms);
+
+        currentExpression = displayExpanded;
+        correctAnswer = `${outerStr}(${displayInner.replace(/\s+/g, '')})`;
+        currentFactorData = {
+          outer: outerStr.toLowerCase(),
+          inner: simplifyExpression(innerTerms.join('+')).toLowerCase()
+        };
+
+        steps = `Step 1: Find the highest common factor (HCF) of all terms.<br>` +
+                `The HCF of \\(${displayExpanded}\\) is \\(${outerStr}\\).<br><br>` +
+                `Step 2: Divide each term by \\(${outerStr}\\) and place the results inside the bracket:<br>` +
+                `\\(${displayExpanded} = ${outerStr}(${displayInner})\\)`;
+
+        document.getElementById("question").innerHTML = `Factorise fully: \\( ${displayExpanded} \\)`;
+
+      } else if (mode === "factorDouble") {
+        inputEl.placeholder = "Type your factorised expression here (e.g. (x+2)(x-3))";
+        let p = getRandomInt(-7, 7);
+        let q = getRandomInt(-7, 7);
+        if (p === 0) p = 2;
+        if (q === 0) q = -3;
+
+        const b = p + q;
+        const c = p * q;
+        const quadDisplay = formatQuadratic(v1, b, c);
+        const b1 = `(${v1}${formatSignedConst(p).replace(/\s+/g, '')})`;
+        const b2 = `(${v1}${formatSignedConst(q).replace(/\s+/g, '')})`;
+
+        currentExpression = quadDisplay;
+        correctAnswer = `${b1}${b2}`;
+        currentFactorData = {
+          factors: [b1.toLowerCase(), b2.toLowerCase()].sort()
+        };
+
+        steps = `Step 1: Find two numbers that multiply to \\(${c}\\) and add to \\(${b}\\).<br>` +
+                `Those numbers are \\(${p}\\) and \\(${q}\\) (since \\(${p} \\times ${q} = ${c}\\) and \\(${p} + (${q}) = ${b}\\)).<br><br>` +
+                `Step 2: Write as a product of two brackets:<br>` +
+                `\\(${quadDisplay} = ${b1}${b2}\\)`;
+
+        document.getElementById("question").innerHTML = `Factorise: \\( ${quadDisplay} \\)`;
+      }
+
+      MathJax.Hub.Queue(["Typeset", MathJax.Hub, "question"]);
+    }
+
+    function normalizeInput(str) {
+      return str.toLowerCase()
+                .replace(/²/g, '^2')
+                .replace(/³/g, '^3')
+                .replace(/⁴/g, '^4')
+                .replace(/⁵/g, '^5')
+                .replace(/\s+/g, '');
+    }
+
+    function checkAnswer() {
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      let userRaw = normalizeInput(document.getElementById("userAnswer").value);
+      let isCorrect = false;
+
+      if (mode === "factorSingle" && currentFactorData) {
+        const match = userRaw.match(/^([^()]+)\(([^()]+)\)$/);
+        if (match) {
+          const userOuter = match[1].replace(/\b1([a-z])/g, '$1');
+          const userInner = simplifyExpression(match[2]).replace(/\b1([a-z])/g, '$1');
+          isCorrect = (userOuter === currentFactorData.outer &&
+                       sortTerms(userInner) === sortTerms(currentFactorData.inner));
+        }
+      } else if (mode === "factorDouble" && currentFactorData) {
+        const brackets = userRaw.match(/\([^()]+\)/g);
+        if (brackets && brackets.length === 2 && brackets.join('') === userRaw) {
+          const normalizedUser = brackets.map(b => {
+            const inner = simplifyExpression(b.slice(1, -1)).replace(/\b1([a-z])/g, '$1');
+            return `(${sortTerms(inner)})`;
+          }).sort();
+          const normalizedTarget = currentFactorData.factors.map(b => {
+            const inner = simplifyExpression(b.slice(1, -1)).replace(/\b1([a-z])/g, '$1');
+            return `(${sortTerms(inner)})`;
+          }).sort();
+          isCorrect = normalizedUser[0] === normalizedTarget[0] &&
+                      normalizedUser[1] === normalizedTarget[1];
+        }
+      } else {
+        let user = simplifyExpression(userRaw).replace(/\b1([a-z])/g, '$1');
+        let correct = correctAnswer.toLowerCase().replace(/\b1([a-z])/g, '$1');
+
+        if (mode === "double") {
+          user = combineAndSimplify(user);
+          correct = combineAndSimplify(correct);
+        }
+        isCorrect = (sortTerms(user) === sortTerms(correct));
+      }
+
+      if (isCorrect) {
+        document.getElementById("feedback").innerText = "✅ Correct!";
+        document.getElementById("giveUpBtn").style.display = "none";
+      } else {
+        document.getElementById("feedback").innerText = "❌ Not quite. Try again.";
+        document.getElementById("giveUpBtn").style.display = "inline-block";
+      }
+    }
+
+    function showSolution() {
+      document.getElementById("feedback").innerHTML = `${steps}<br><br>Final Answer: \\( ${correctAnswer} \\)`;
+      MathJax.Hub.Queue(["Typeset", MathJax.Hub, "feedback"]);
+    }
+
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    function sortTerms(expr) {
+      return expr.split(/(?=\+|\-)/).map(t => t.trim()).sort().join(" ");
+    }
+  </script>
+</body>
+</html>
